@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>Nepali TTS Prosody Lab</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<style>
+:root{
+  --bg:#f8fafc;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--card:#fff;
+  --accent:#3b82f6;--accent-hover:#2563eb;--success:#10b981;--warning:#f59e0b;--error:#ef4444;
+  --radius:12px;--radius-lg:16px;--shadow:0 1px 3px rgba(0,0,0,.1),0 1px 2px rgba(0,0,0,.06);
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,"Noto Sans",sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+header,footer{position:sticky;top:0;background:rgba(255,255,255,.9);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);z-index:10}
+header .bar,footer .bar{max-width:1400px;margin:0 auto;padding:16px 20px;display:flex;align-items:center;gap:16px}
+header .title{font-weight:700;font-size:1.15rem}
+main{max-width:1400px;margin:0 auto;padding:20px;display:grid;grid-template-columns:1fr;gap:24px}
+@media(min-width:1200px){main{grid-template-columns:420px 1fr;gap:32px}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);padding:20px;box-shadow:var(--shadow)}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.col{display:flex;flex-direction:column;gap:12px}
+.label{font-size:.92rem;font-weight:600}
+.muted{color:var(--muted);font-size:.85rem}
+.btn{border:2px solid var(--line);background:var(--card);padding:10px 16px;border-radius:10px;cursor:pointer;font-size:.88rem;font-weight:600;transition:all .15s}
+.btn:hover{transform:translateY(-1px)}
+.btn:disabled{opacity:.55;cursor:not-allowed;transform:none}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+.btn.success{background:var(--success);border-color:var(--success);color:#fff}
+.icon-btn{border:1px solid var(--line);background:var(--card);padding:8px;border-radius:8px;cursor:pointer;display:inline-grid;place-items:center}
+.section-title{font-size:1.05rem;font-weight:700;display:flex;align-items:center;gap:8px}
+.section-title::before{content:"";width:4px;height:20px;background:var(--accent);border-radius:2px}
+.grid2{display:grid;grid-template-columns:1fr;gap:16px}
+@media(min-width:640px){.grid2{grid-template-columns:1fr 1fr}}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+td{padding:8px 0;border-bottom:1px solid var(--line)}
+td:first-child{color:var(--muted);font-weight:500}
+td:last-child{text-align:right;font-weight:600}
+input[type="range"]{flex:1;height:8px;border-radius:4px;background:var(--line);appearance:none}
+input[type="range"]::-webkit-slider-thumb{appearance:none;width:18px;height:18px;border-radius:50%;background:var(--accent);border:2px solid #fff;box-shadow:0 2px 4px rgba(0,0,0,.2)}
+.sliderRow{display:flex;align-items:center;gap:10px}
+.meter{height:8px;background:#e2e8f0;border-radius:6px;overflow:hidden;flex:1}
+.meter>span{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-hover))}
+.tip{position:relative;display:inline-flex;align-items:center;gap:6px}
+.tip .info{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#e5e7eb;color:#111;font-size:.7rem;cursor:help}
+.tip .bubble{position:absolute;left:0;top:24px;background:#0f172a;color:#fff;padding:10px 12px;border-radius:10px;font-size:.82rem;display:none;max-width:300px;z-index:20;box-shadow:var(--shadow)}
+.tip:hover .bubble{display:block}
+canvas{width:100%;height:110px;border:2px solid var(--line);border-radius:12px;background:#fff}
+.progress{display:none;align-items:center;gap:10px;margin-top:10px}
+.progress .bar{flex:1;height:6px;background:#e5e7eb;border-radius:6px;overflow:hidden}
+.progress .bar>span{display:block;height:100%;width:0;background:var(--accent)}
+.progress .pct{min-width:56px;text-align:right;font-variant-numeric:tabular-nums}
+footer .bar{justify-content:center}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="title">🎵 Nepali TTS Prosody Lab</div>
+    <div class="spacer" style="flex:1"></div>
+    <button id="btnExportCsv" class="btn" title="Export analysis metrics as CSV">Export CSV</button>
+  </div>
+</header>
+
+<main>
+  <!-- LEFT -->
+  <aside class="col">
+    <div class="card col">
+      <div class="section-title">🎵 Audio Input</div>
+      <div class="label">Original audio (.wav/.mp3)</div>
+      <div class="row">
+        <button id="pickOrig" class="btn">Choose file…</button>
+        <input id="fileOrig" type="file" accept="audio/*" style="display:none"/>
+        <button id="btnReset" class="btn">Reset</button>
+      </div>
+      <audio id="origPlayer" controls style="width:100%"></audio>
+      <div class="muted" id="origInfo">No file selected</div>
+
+      <div class="col">
+        <div class="label">Transcript (optional, boosts WPS accuracy)</div>
+        <textarea id="transcript" style="width:100%;height:110px;border:1px solid var(--line);border-radius:10px;padding:10px"></textarea>
+      </div>
+      <div class="row">
+        <button id="btnAnalyze" class="btn primary" disabled>Analyze original</button>
+      </div>
+    </div>
+
+    <div class="card col">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div class="section-title">🎛️ Prosody Controls</div>
+        <button id="btnResetSliders" class="icon-btn" title="Reset controls">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M21 5v6h-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="col">
+        <div class="tip">
+          <div class="label">Tempo (0.70–1.30×)</div><span class="info">i</span>
+          <div class="bubble">Overall speaking rate. Lower = slower; Higher = faster. Independent of pitch.</div>
+        </div>
+        <div class="sliderRow">
+          <span class="muted">0.70</span>
+          <input id="tempo" type="range" min="0.7" max="1.3" step="0.01" value="1">
+          <span class="muted">1.30</span>
+        </div>
+        <div class="row"><div class="meter"><span id="tempoBar" style="width:50%"></span></div><div id="tempoVal" class="muted">1.00×</div></div>
+      </div>
+
+      <div class="col">
+        <div class="tip">
+          <div class="label">Pitch (−6 to +6 st)</div><span class="info">i</span>
+          <div class="bubble">Average fundamental frequency offset. + = brighter; − = deeper. Duration stays the same.</div>
+        </div>
+        <div class="sliderRow">
+          <span class="muted">−6</span>
+          <input id="pitch" type="range" min="-6" max="6" step="0.1" value="0">
+          <span class="muted">+6</span>
+        </div>
+        <div class="row"><div class="meter"><span id="pitchBar" style="width:50%"></span></div><div id="pitchVal" class="muted">0.0 st</div></div>
+      </div>
+
+      <div class="col">
+        <div class="tip">
+          <div class="label">Gain (−12 to +12 dB)</div><span class="info">i</span>
+          <div class="bubble">Loudness compensation. Avoid strong boosts to prevent clipping.</div>
+        </div>
+        <div class="sliderRow">
+          <span class="muted">−12</span>
+          <input id="gain" type="range" min="-12" max="12" step="0.5" value="0">
+          <span class="muted">+12</span>
+        </div>
+        <div class="row"><div class="meter"><span id="gainBar" style="width:50%"></span></div><div id="gainVal" class="muted">0.0 dB</div></div>
+      </div>
+
+      <div class="col">
+        <div class="tip">
+          <div class="label">Expressiveness depth</div><span class="info">i</span>
+          <div class="bubble">Subtle dynamics/compression for liveliness. Too high can feel theatrical.</div>
+        </div>
+        <div class="sliderRow">
+          <span class="muted">0%</span>
+          <input id="expr" type="range" min="0" max="1" step="0.05" value="0">
+          <span class="muted">100%</span>
+        </div>
+        <div class="row"><div class="meter"><span id="exprBar" style="width:0%"></span></div><div id="exprVal" class="muted">0%</div></div>
+      </div>
+
+      <div class="row" style="margin-top:8px">
+        <button id="btnProcess" class="btn primary" disabled>Generate processed</button>
+        <a id="dlProcessed" class="btn success" download="processed.wav" style="display:none">Download WAV</a>
+      </div>
+
+      <div class="progress" id="progressWrap" aria-live="polite">
+        <div class="bar"><span id="progressBar"></span></div>
+        <div class="pct" id="progressPct">0%</div>
+      </div>
+
+      <audio id="procPlayer" controls style="width:100%"></audio>
+    </div>
+  </aside>
+
+  <!-- RIGHT -->
+  <section class="col">
+    <div class="card">
+      <div class="section-title">📊 Objective Evaluation</div>
+      <div class="muted" style="margin-bottom:8px">Blue = RMS energy, Gray = Spectral centroid (normalized)</div>
+      <div class="grid2">
+        <div>
+          <div class="label">📈 Original Analysis</div>
+          <table><tbody id="origMetrics">
+            <tr><td>Duration (s)</td><td id="om_dur">–</td></tr>
+            <tr><td>Pause count</td><td id="om_pcnt">–</td></tr>
+            <tr><td>Mean pause (ms)</td><td id="om_pmean">–</td></tr>
+            <tr><td>Energy variance</td><td id="om_var">–</td></tr>
+            <tr><td>Spectral centroid mean (Hz)</td><td id="om_sc">–</td></tr>
+            <tr><td>Words/sec (est.)</td><td id="om_wps">–</td></tr>
+            <tr><td>Word count method</td><td id="om_wmethod">–</td></tr>
+          </tbody></table>
+          <canvas id="origCanvas" height="110"></canvas>
+          <div class="label" style="margin-top:8px">Waveform (Original)</div>
+          <canvas id="origWave" height="90"></canvas>
+        </div>
+        <div>
+          <div class="label">📉 Processed Analysis</div>
+          <table><tbody id="procMetrics">
+            <tr><td>Duration (s)</td><td id="pm_dur">–</td></tr>
+            <tr><td>Pause count</td><td id="pm_pcnt">–</td></tr>
+            <tr><td>Mean pause (ms)</td><td id="pm_pmean">–</td></tr>
+            <tr><td>Energy variance</td><td id="pm_var">–</td></tr>
+            <tr><td>Spectral centroid mean (Hz)</td><td id="pm_sc">–</td></tr>
+            <tr><td>Words/sec (est.)</td><td id="pm_wps">–</td></tr>
+            <tr><td>Word count method</td><td id="pm_wmethod">–</td></tr>
+          </tbody></table>
+          <canvas id="procCanvas" height="110"></canvas>
+          <div class="label" style="margin-top:8px">Waveform (Processed)</div>
+          <canvas id="procWave" height="90"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">🔄 A/B Comparison</div>
+      <div class="grid2">
+        <div>
+          <div class="label">🎵 Original</div>
+          <audio id="abA" controls style="width:100%"></audio>
+        </div>
+        <div>
+          <div class="label">🎛️ Processed</div>
+          <audio id="abB" controls style="width:100%"></audio>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="bar"><div class="muted">Nepali TTS Prosody Lab © 2025</div></div>
+</footer>
+
+<script>
+/* ===== Helpers ===== */
+const $=s=>document.querySelector(s);
+const fmt2=n=>(n!=null&&isFinite(n))?n.toFixed(2):"–";
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const dbToGain=db=>Math.pow(10,db/20);
+const semitoneToRate=st=>Math.pow(2,st/12);
+const parseNum=s=>parseFloat(String(s).replace(/[^\d.\-]/g,""))||0;
+
+/* HiDPI canvases */
+function scaleCanvas(canvas){
+  const dpr=window.devicePixelRatio||1;
+  const rect=canvas.getBoundingClientRect();
+  canvas.width=Math.round(rect.width*dpr);
+  canvas.height=Math.round(rect.height*dpr);
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  return ctx;
+}
+function drawCurves(canvas, series){
+  const ctx=scaleCanvas(canvas);
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  ctx.clearRect(0,0,w,h);
+  series.forEach(({data,color,normalize=true,alpha=1,scale=0.9})=>{
+    const max=normalize?(Math.max(...data)||1):1;
+    ctx.lineWidth=1.2;ctx.strokeStyle=color;ctx.globalAlpha=alpha;ctx.beginPath();
+    for(let i=0;i<data.length;i++){
+      const x=i/(data.length-1)*w;
+      const y=h-((data[i]/max)*scale*h);
+      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  });
+  ctx.globalAlpha=1;
+}
+function drawWaveform(canvas, buf){
+  const ctx=scaleCanvas(canvas);
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  ctx.clearRect(0,0,w,h);ctx.fillStyle="#fff";ctx.fillRect(0,0,w,h);
+  if(!buf){ctx.strokeStyle="#e5e7eb";ctx.strokeRect(0,0,w,h);return;}
+  const data=buf.getChannelData(0), step=Math.max(1,Math.ceil(data.length/w));
+  ctx.strokeStyle="#1f2937";ctx.beginPath();
+  for(let x=0;x<w;x++){
+    const start=x*step;let min=1,max=-1;
+    for(let i=0;i<step && start+i<data.length;i++){const v=data[start+i];if(v<min)min=v;if(v>max)max=v;}
+    const y1=(1-min)*h/2,y2=(1-max)*h/2;ctx.moveTo(x,y1);ctx.lineTo(x,y2);
+  }
+  ctx.stroke();
+}
+
+/* FFT & spectral centroid */
+function hann(N){const w=new Float32Array(N);for(let n=0;n<N;n++)w[n]=0.5*(1-Math.cos(2*Math.PI*n/(N-1)));return w;}
+function nextPow2(n){return 1<<(32-Math.clz32(n-1));}
+function fftReal(input){
+  const N=input.length;const re=new Float32Array(N),im=new Float32Array(N);re.set(input);
+  let j=0;for(let i=1;i<N;i++){let bit=N>>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]];}}
+  for(let len=2;len<=N;len<<=1){
+    const ang=-2*Math.PI/len,wlenRe=Math.cos(ang),wlenIm=Math.sin(ang);
+    for(let i=0;i<N;i+=len){
+      let wRe=1,wIm=0;
+      for(let k=0;k<len/2;k++){
+        const uRe=re[i+k],uIm=im[i+k];
+        const vRe=re[i+k+len/2]*wRe - im[i+k+len/2]*wIm;
+        const vIm=re[i+k+len/2]*wIm + im[i+k+len/2]*wRe;
+        re[i+k]=uRe+vRe;im[i+k]=uIm+vIm;
+        re[i+k+len/2]=uRe-vRe;im[i+k+len/2]=uIm-vIm;
+        const tRe=wRe*wlenRe - wIm*wlenIm, tIm=wRe*wlenIm + wIm*wlenRe;
+        wRe=tRe; wIm=tIm;
+      }
+    }
+  }
+  return {re,im};
+}
+function spectralCentroid(frame,sr){
+  const N=nextPow2(frame.length);
+  const buf=new Float32Array(N);buf.set(frame);
+  const {re,im}=fftReal(buf);
+  const half=N/2;let num=0,den=0;
+  for(let k=0;k<half;k++){
+    const m=Math.hypot(re[k],im[k]); const f=k*sr/N; num+=f*m; den+=m;
+  }
+  return den>0 ? num/den : 0;
+}
+
+/* Audio decode (reuse context) */
+let decodeCtx=null;
+async function decode(blob){
+  if(!decodeCtx) decodeCtx=new (window.AudioContext||window.webkitAudioContext)();
+  const ab=await blob.arrayBuffer();
+  return await decodeCtx.decodeAudioData(ab);
+}
+
+/* Analysis with VAD + metrics */
+function analyzeBuffer(buf, transcriptText, manualWordCount=0){
+  const sr=buf.sampleRate, ch=buf.numberOfChannels;
+  const data=new Float32Array(buf.length);
+  for(let c=0;c<ch;c++){const d=buf.getChannelData(c);for(let i=0;i<d.length;i++)data[i]+=d[i]/ch;}
+
+  const hop=Math.floor(sr*0.01), win=Math.floor(sr*0.025);  // 10ms hop, 25ms window (accuracy)
+  const winFn=hann(win);
+
+  // prepass RMS for thresholding
+  const rtmp=[];
+  for(let i=0;i+win<data.length;i+=hop){
+    let s=0;for(let j=0;j<win;j++){const v=data[i+j];s+=v*v;}
+    rtmp.push(Math.sqrt(s/win));
+  }
+  const sorted=[...rtmp].sort((a,b)=>a-b);
+  const p70=sorted[Math.floor(sorted.length*0.70)]||0.02;
+  const vadThr=Math.max(0.01,p70*0.6);
+
+  const rms=[], centroid=[], pauses=[];
+  let lastVoiced=true, curPause=0;
+  for(let i=0;i+win<data.length;i+=hop){
+    let s=0;for(let j=0;j<win;j++){const v=data[i+j];s+=v*v;}
+    const r=Math.sqrt(s/win); rms.push(r);
+
+    const frame=new Float32Array(win);
+    for(let j=0;j<win;j++) frame[j]=data[i+j]*winFn[j];
+    centroid.push(spectralCentroid(frame,sr));
+
+    const voiced=r>vadThr;
+    if(!voiced){curPause+=hop;}
+    else if(!lastVoiced && curPause>0){pauses.push(curPause/sr*1000);curPause=0;}
+    lastVoiced=voiced;
+  }
+
+  const minPauseMs=120;
+  const pausesFiltered=pauses.filter(p=>p>=minPauseMs);
+
+  const duration=buf.length/sr;
+  const pauseCount=pausesFiltered.length;
+  const meanPause=pauseCount? pausesFiltered.reduce((a,b)=>a+b,0)/pauseCount : 0;
+
+  let words=0, wordMethod="Unknown";
+  if(manualWordCount>0){words=manualWordCount;wordMethod="Manual override";}
+  else if(transcriptText?.trim()){words=transcriptText.trim().split(/\s+/).length;wordMethod="Transcript";}
+  else{
+    const voicedFrames=rms.filter(v=>v>vadThr).length;
+    const voicedTime=voicedFrames*hop/sr;
+    const baseRate=2.3; // Nepali/Eng read speech typical
+    const durEst=voicedTime*baseRate;
+    let peaks=0;for(let i=1;i<rms.length-1;i++) if(rms[i]>vadThr && rms[i]>rms[i-1] && rms[i]>rms[i+1]) peaks++;
+    const peakEst=peaks/1.5;
+    const meanC=centroid.reduce((a,b)=>a+b,0)/(centroid.length||1);
+    const varC =centroid.reduce((a,b)=>a+(b-meanC)*(b-meanC),0)/(centroid.length||1);
+    const dynBoost=varC>0?1+Math.min(0.15,Math.sqrt(varC)/8000):1;
+    words=Math.max(1,Math.round((0.5*durEst+0.4*peakEst)*dynBoost));
+    wordMethod="Energy+peaks (VAD) fusion";
+  }
+
+  const wps=duration>0?words/duration:0;
+  const mean=rms.reduce((a,b)=>a+b,0)/(rms.length||1);
+  const variance=rms.reduce((a,b)=>a+(b-mean)*(b-mean),0)/(rms.length||1);
+  const scMean=centroid.reduce((a,b)=>a+b,0)/(centroid.length||1);
+
+  return {duration,pauseCount,meanPause,variance,scMean,wps,words,wordMethod,rms,centroid};
+}
+function setMetrics(prefix,m){
+  $("#"+prefix+"_dur").textContent=fmt2(m.duration);
+  $("#"+prefix+"_pcnt").textContent=m.pauseCount;
+  $("#"+prefix+"_pmean").textContent=fmt2(m.meanPause);
+  $("#"+prefix+"_var").textContent=fmt2(m.variance);
+  $("#"+prefix+"_sc").textContent=fmt2(m.scMean);
+  $("#"+prefix+"_wps").textContent=isFinite(m.wps)?fmt2(m.wps):"–";
+  if($("#"+prefix+"_wmethod")) $("#"+prefix+"_wmethod").textContent=m.wordMethod||"–";
+}
+
+/* Progress UI */
+function setProgress(v){ // 0..1
+  $("#progressWrap").style.display="flex";
+  $("#progressBar").style.width=(Math.max(0,Math.min(1,v))*100).toFixed(0)+"%";
+  $("#progressPct").textContent=(Math.max(0,Math.min(1,v))*100).toFixed(0)+"%";
+}
+function doneProgress(){
+  $("#progressBar").style.width="100%";
+  $("#progressPct").textContent="100%";
+  setTimeout(()=>{$("#progressWrap").style.display="none";$("#progressBar").style.width="0%";$("#progressPct").textContent="0%";},400);
+}
+
+/* High-accuracy OLA time-stretch with energy normalization + progress callback */
+async function timeStretchOLA(srcBuf, rate=1.0, onProgress=(p)=>{}){
+  if(rate===1) return srcBuf;
+  const sr=srcBuf.sampleRate, ch=srcBuf.numberOfChannels;
+  const win = Math.floor(sr*0.025); // 25 ms Hann
+  const hopIn = Math.floor(win*0.5); // 50% overlap
+  const hopOut = Math.max(1, Math.floor(hopIn/rate));
+  const inLen = srcBuf.length;
+  const estFrames = Math.ceil(inLen/hopIn)*hopOut + win;
+
+  // Prepare output
+  const outCtx=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(ch, estFrames, sr);
+  const outBuf=outCtx.createBuffer(ch, estFrames, sr);
+  const w=hann(win);
+
+  // Overlap-add with normalization buffer
+  const norm=new Float32Array(estFrames);
+  const grains=Math.ceil((inLen - win)/hopIn)+1;
+
+  for(let g=0; g<grains; g++){
+    const inPos=g*hopIn, outPos=g*hopOut;
+    if(inPos+win>inLen) break;
+    for(let c=0;c<ch;c++){
+      const inCh=srcBuf.getChannelData(c);
+      const outCh=outBuf.getChannelData(c);
+      for(let n=0;n<win;n++){
+        const iv=inCh[inPos+n]||0;
+        outCh[outPos+n] = (outCh[outPos+n]||0) + iv*w[n];
+      }
+    }
+    for(let n=0;n<win;n++){ norm[outPos+n] += w[n]*w[n]; }
+    if(g%32===0) { onProgress(g/grains); await new Promise(r=>setTimeout(r,0)); }
+  }
+  // Normalize to avoid echo/level build-up
+  for(let c=0;c<ch;c++){
+    const outCh=outBuf.getChannelData(c);
+    for(let i=0;i<estFrames;i++){
+      const k=norm[i]>1e-6 ? 1/norm[i] : 1;
+      outCh[i]*=k;
+    }
+  }
+  onProgress(1);
+  return outBuf;
+}
+
+/* Pitch shift by resampling (duration preserved as post-stretch) */
+function resamplePitch(buf, semitones){
+  if(semitones===0) return Promise.resolve(buf);
+  const rate=semitoneToRate(semitones);
+  const newLen=Math.floor(buf.length / rate);
+  const ctx=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(buf.numberOfChannels,newLen,buf.sampleRate);
+  const src=ctx.createBufferSource(); src.buffer=buf; src.playbackRate.value=rate; src.connect(ctx.destination); src.start();
+  return ctx.startRendering();
+}
+
+/* WAV writer */
+async function bufferToWavBlob(buffer){
+  const numCh=buffer.numberOfChannels, sr=buffer.sampleRate, len=buffer.length;
+  const bytes=new Uint8Array(44 + len*numCh*2); const view=new DataView(bytes.buffer);
+  const wStr=(o,s)=>{for(let i=0;i<s.length;i++) bytes[o+i]=s.charCodeAt(i);};
+  const w16=(o,v)=>view.setUint16(o,v,true), w32=(o,v)=>view.setUint32(o,v,true);
+  wStr(0,"RIFF"); w32(4,36+len*numCh*2); wStr(8,"WAVE"); wStr(12,"fmt "); w32(16,16); w16(20,1); w16(22,numCh);
+  w32(24,sr); w32(28,sr*numCh*2); w16(32,numCh*2); w16(34,16); wStr(36,"data"); w32(40,len*numCh*2);
+  const chData=[...Array(numCh)].map((_,c)=>buffer.getChannelData(c));
+  let o=44; const YIELD=50000;
+  for(let i=0;i<len;i++){
+    for(let c=0;c<numCh;c++){
+      const s=clamp(chData[c][i],-1,1);
+      view.setInt16(o, s<0?s*0x8000:s*0x7FFF, true); o+=2;
+    }
+    if(i%YIELD===0) await new Promise(r=>setTimeout(r,0));
+  }
+  return new Blob([bytes],{type:"audio/wav"});
+}
+
+/* ===== UI State & Wiring ===== */
+let origBuf=null, procBuf=null, origBlob=null, procBlob=null;
+let urlPool=[];
+function setAudioSrc(el,url){ if(el.src) urlPool.push(el.src); el.src=url; while(urlPool.length>6){URL.revokeObjectURL(urlPool.shift());} }
+
+function updateMeters(){
+  const tempo=parseFloat($("#tempo").value), pitch=parseFloat($("#pitch").value), gain=parseFloat($("#gain").value), expr=parseFloat($("#expr").value);
+  $("#tempoVal").textContent=tempo.toFixed(2)+"×"; $("#tempoBar").style.width=((tempo-0.7)/(1.3-0.7)*100).toFixed(0)+"%";
+  $("#pitchVal").textContent=pitch.toFixed(1)+" st"; $("#pitchBar").style.width=((pitch+6)/12*100).toFixed(0)+"%";
+  $("#gainVal").textContent=gain.toFixed(1)+" dB"; $("#gainBar").style.width=((gain+12)/24*100).toFixed(0)+"%";
+  $("#exprVal").textContent=Math.round(expr*100)+"%"; $("#exprBar").style.width=(expr*100).toFixed(0)+"%";
+}
+["tempo","pitch","gain","expr"].forEach(id=>$("#"+id).addEventListener('input',updateMeters)); updateMeters();
+
+/* File selection */
+$("#pickOrig").onclick=()=>$("#fileOrig").click();
+$("#fileOrig").onchange=async e=>{
+  const f=e.target.files?.[0]; if(!f) return;
+  $("#origInfo").innerHTML='<span class="muted">Loading…</span>'; $("#btnAnalyze").disabled=true; $("#btnProcess").disabled=true;
+  try{
+    origBlob=f; origBuf=await decode(f);
+    const url=URL.createObjectURL(f);
+    setAudioSrc($("#origPlayer"),url); setAudioSrc($("#abA"),url);
+    $("#origInfo").innerHTML=`<span class="muted">✓ ${f.name} · ${(f.size/1024/1024).toFixed(2)} MB · ${(origBuf.length/origBuf.sampleRate).toFixed(2)} s</span>`;
+    $("#btnAnalyze").disabled=false; $("#btnProcess").disabled=false;
+    drawWaveform($("#origWave"),origBuf);
+    // Clear processed side
+    clearProcessedUI();
+  }catch(err){
+    $("#origInfo").textContent="Error loading file: "+err.message;
+    console.error(err);
+  }
+};
+
+/* Analyze original */
+$("#btnAnalyze").onclick=()=>{
+  if(!origBuf) return;
+  const btn=$("#btnAnalyze"), label=btn.textContent;
+  btn.textContent="Analyzing…"; btn.disabled=true;
+  setTimeout(()=>{
+    try{
+      const transcript=$("#transcript")?.value||"";
+      const m=analyzeBuffer(origBuf, transcript, 0);
+      setMetrics("om",m);
+      drawCurves($("#origCanvas"),[
+        {data:m.rms,color:"#1d4ed8",normalize:true,alpha:1},
+        {data:m.centroid,color:"#9ca3af",normalize:true,alpha:.9}
+      ]);
+      btn.textContent="✓ Analysis Complete";
+      setTimeout(()=>{btn.textContent=label; btn.disabled=false;},1000);
+    }catch(err){
+      console.error(err); btn.textContent="✗ Failed"; setTimeout(()=>{btn.textContent=label; btn.disabled=false;},1200);
+    }
+  },40);
+};
+
+/* Process audio with independent tempo & pitch (OLA + resample) */
+$("#btnProcess").onclick=async()=>{
+  if(!origBuf) return;
+  const tempo=parseFloat($("#tempo").value), pitchSt=parseFloat($("#pitch").value), gainDb=parseFloat($("#gain").value), expr=parseFloat($("#expr").value);
+  const btn=$("#btnProcess"), label=btn.textContent;
+  btn.textContent="Processing…"; btn.disabled=true; setProgress(0);
+
+  try{
+    // Always clone from the original buffer to avoid reusing a stretched one
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctxTemp = new AudioCtx();
+    const origClone = ctxTemp.createBuffer(
+      origBuf.numberOfChannels,
+      origBuf.length,
+      origBuf.sampleRate
+    );
+    for (let c = 0; c < origBuf.numberOfChannels; c++) {
+      origClone.getChannelData(c).set(origBuf.getChannelData(c));
+    }
+    ctxTemp.close();
+    let workBuf = origClone;
+
+    // If all at defaults, keep identical audio (no repro render)
+    const defaults = (tempo===1 && pitchSt===0 && gainDb===0 && expr===0);
+    if(!defaults){
+      // 1) high-accuracy time-stretch
+      workBuf = await timeStretchOLA(workBuf, tempo, setProgress);
+
+      // 2) pitch shift (resample)
+      workBuf = await resamplePitch(workBuf, pitchSt);
+    }
+
+    // 3) dynamics (mild) + gain
+    const ctx=new OfflineAudioContext(workBuf.numberOfChannels, workBuf.length, workBuf.sampleRate);
+    const src=ctx.createBufferSource(); src.buffer=workBuf;
+    const comp=ctx.createDynamicsCompressor(); comp.threshold.value=-40 + expr*20; comp.ratio.value=2 + expr*4;
+    const g=ctx.createGain(); g.gain.value=dbToGain(gainDb);
+    src.connect(comp).connect(g).connect(ctx.destination); src.start();
+    procBuf=await ctx.startRendering();
+
+    // Export URL
+    procBlob=await bufferToWavBlob(procBuf);
+    const url=URL.createObjectURL(procBlob);
+    setAudioSrc($("#procPlayer"),url); setAudioSrc($("#abB"),url);
+    $("#dlProcessed").href=url; $("#dlProcessed").style.display="inline-block";
+    drawWaveform($("#procWave"),procBuf);
+
+    // Analyze processed
+    const transcript=$("#transcript")?.value||"";
+    const m=analyzeBuffer(procBuf, transcript, 0);
+    setMetrics("pm",m);
+    drawCurves($("#procCanvas"),[
+      {data:m.rms,color:"#1d4ed8",normalize:true,alpha:1},
+      {data:m.centroid,color:"#9ca3af",normalize:true,alpha:.9}
+    ]);
+
+    btn.textContent="✓ Processed"; setTimeout(()=>{btn.textContent=label; btn.disabled=false;},900);
+  }catch(err){
+    console.error(err); btn.textContent="✗ Failed"; setTimeout(()=>{btn.textContent=label; btn.disabled=false;},1200);
+  }finally{
+    doneProgress();
+  }
+};
+
+/* Reset sliders */
+$("#btnResetSliders").onclick=()=>{ $("#tempo").value="1"; $("#pitch").value="0"; $("#gain").value="0"; $("#expr").value="0"; updateMeters(); };
+
+/* Full Reset */
+function clearProcessedUI(){
+  procBuf=null; procBlob=null;
+  setAudioSrc($("#procPlayer"),""); setAudioSrc($("#abB"),"");
+  $("#dlProcessed").style.display="none";
+  ["pm_dur","pm_pcnt","pm_pmean","pm_var","pm_sc","pm_wps","pm_wmethod"].forEach(id=>{$("#"+id).textContent="–";});
+  const pc=$("#procCanvas"); pc.getContext("2d").clearRect(0,0,pc.width,pc.height);
+  drawWaveform($("#procWave"),null);
+}
+$("#btnReset").onclick=()=>{
+  origBuf=null; origBlob=null; $("#fileOrig").value="";
+  setAudioSrc($("#origPlayer"),""); setAudioSrc($("#abA"),""); $("#origInfo").textContent="No file selected";
+  ["om_dur","om_pcnt","om_pmean","om_var","om_sc","om_wps","om_wmethod"].forEach(id=>{$("#"+id).textContent="–";});
+  const oc=$("#origCanvas"); oc.getContext("2d").clearRect(0,0,oc.width,oc.height);
+  drawWaveform($("#origWave"),null);
+  clearProcessedUI();
+  $("#btnAnalyze").disabled=true; $("#btnProcess").disabled=true;
+  $("#transcript").value="";
+};
+
+/* CSV Export (numeric fields) */
+$("#btnExportCsv").onclick=()=>{
+  const rows=[]; 
+  const grab=(p)=>({
+    variant:p==="om"?"original":"processed",
+    duration_s: parseNum($("#"+p+"_dur").textContent),
+    pause_count: parseNum($("#"+p+"_pcnt").textContent),
+    mean_pause_ms: parseNum($("#"+p+"_pmean").textContent),
+    energy_variance: parseNum($("#"+p+"_var").textContent),
+    spectral_centroid_mean_Hz: parseNum($("#"+p+"_sc").textContent),
+    words_per_sec: parseNum($("#"+p+"_wps").textContent),
+    transcript_provided: ($("#transcript").value.trim()!==""),
+    tempo: parseFloat($("#tempo").value),
+    pitch_semitones: parseFloat($("#pitch").value),
+    gain_db: parseFloat($("#gain").value),
+    expressiveness: parseFloat($("#expr").value)
+  });
+  if($("#om_dur").textContent!=="–") rows.push(grab("om"));
+  if($("#pm_dur").textContent!=="–") rows.push(grab("pm"));
+  if(!rows.length){alert("Analyze or process first, then export.");return;}
+  const headers=Object.keys(rows[0]);
+  const csv=[headers.join(",")].concat(rows.map(r=>headers.map(h=>String(r[h]).replace(/,/g,";")).join(","))).join("\n");
+  const blob=new Blob([csv],{type:"text/csv"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a"); a.href=url; a.download="prosody_metrics.csv"; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+};
+</script>
+</body>
+</html>
